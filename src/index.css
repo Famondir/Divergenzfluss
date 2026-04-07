@@ -116,6 +116,11 @@ input[type='range'] {
   gap: 1.2rem;
 }
 
+.graph-column {
+  display: grid;
+  gap: 1.2rem;
+}
+
 .sidebar-stack {
   display: grid;
   gap: 1.2rem;
@@ -365,18 +370,7 @@ input[type='range'] {
     padding: 1rem;
   }
 
-  .card-header,
-  .card-header.compact,
-  .slider-label-row {
-    flex-direction: column;
-    align-items: start;
-  }
-
-  .history-actions {
-    align-items: start;
-  }
-
   .visit-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }

@@ -34,8 +34,6 @@ type AnimationState = {
   key: number
 }
 
-const AUTO_STEP_DELAY_MS = 260
-const AUTO_TRANSITION_DURATION_MS = 240
 const MAX_HISTORY = 18
 const INITIAL_NODE: NodeId = 0
 
@@ -112,7 +110,7 @@ function buildHistoryCsv(history: Transition[]) {
 
 export default function App() {
   const [settings, setSettings] = useState<SimulationSettings>(defaultSimulationSettings)
-  const [manualDurationSeconds, setManualDurationSeconds] = useState(1)
+  const [transitionDurationSeconds, setTransitionDurationSeconds] = useState(0.5)
   const [snapshot, setSnapshot] = useState<TraversalSnapshot>(() =>
     createSnapshot(INITIAL_NODE, null, [], createInitialVisits(), defaultSimulationSettings),
   )
@@ -127,12 +125,6 @@ export default function App() {
       if (animationTimerRef.current !== null) {
         window.clearTimeout(animationTimerRef.current)
         animationTimerRef.current = null
-      }
-
-      if (durationMs <= 0) {
-        setAnimation(null)
-        setSnapshot(targetSnapshot)
-        return
       }
 
       setAnimation((currentAnimation) => ({
@@ -151,12 +143,12 @@ export default function App() {
     },
   )
 
-  const goForward = useEffectEvent((mode: 'manual' | 'auto') => {
+  const goForward = useEffectEvent(() => {
     if (animation !== null) {
       return
     }
 
-    const durationMs = mode === 'manual' ? Math.round(manualDurationSeconds * 1000) : AUTO_TRANSITION_DURATION_MS
+    const durationMs = Math.round(transitionDurationSeconds * 1000)
 
     if (futureSnapshots.length > 0) {
       const [nextSnapshot, ...remainingFuture] = futureSnapshots
@@ -190,12 +182,12 @@ export default function App() {
 
     setPastSnapshots(nextPast)
     setFutureSnapshots((currentFuture) => [snapshot, ...currentFuture])
-    playTransition(previousSnapshot, 'backward', Math.round(manualDurationSeconds * 1000))
+    playTransition(previousSnapshot, 'backward', Math.round(transitionDurationSeconds * 1000))
   })
 
   const pauseAndGoForward = useEffectEvent(() => {
     setIsRunning(false)
-    goForward('manual')
+    goForward()
   })
 
   const pauseAndGoBackward = useEffectEvent(() => {
@@ -250,8 +242,8 @@ export default function App() {
     }
 
     const timer = window.setTimeout(() => {
-      goForward('auto')
-    }, AUTO_STEP_DELAY_MS)
+      goForward()
+    }, 0)
 
     return () => {
       window.clearTimeout(timer)
@@ -306,7 +298,7 @@ export default function App() {
           <button type="button" onClick={pauseAndGoForward} disabled={animation !== null}>
             Schritt weiter
           </button>
-          <button type="button" onClick={() => setIsRunning((running) => !running)} disabled={animation !== null}>
+          <button type="button" onClick={() => setIsRunning((running) => !running)}>
             {isRunning ? 'Pause' : 'Fortsetzen'}
           </button>
           <button type="button" className="secondary" onClick={resetTraversal}>
@@ -316,7 +308,8 @@ export default function App() {
       </section>
 
       <section className="visual-grid">
-        <div className="graph-card card">
+        <div className="graph-column">
+          <div className="graph-card card">
           <div className="card-header">
             <div>
               <p className="card-kicker">Live-Netz</p>
@@ -383,7 +376,7 @@ export default function App() {
               )
             })}
 
-            {animation !== null ? (
+            {animation !== null && animation.durationMs > 0 ? (
               <g key={animation.key} className={`traveler traveler-${animation.direction}`}>
                 <circle r="12" className="traveler-orb" cx={nodes[animation.from].x} cy={nodes[animation.from].y}>
                   <animate attributeName="cx" from={String(nodes[animation.from].x)} to={String(nodes[animation.to].x)} dur={`${animation.durationMs}ms`} fill="freeze" />
@@ -415,6 +408,37 @@ export default function App() {
               )
             })}
           </svg>
+          </div>
+
+          <article className="card stats-card">
+            <div className="card-header compact">
+              <div>
+                <p className="card-kicker">Historie</p>
+                <h2>Besuche und Tendenz</h2>
+              </div>
+              <div className="history-actions">
+                <span className="small-note">
+                  Transition: {formatSeconds(transitionDurationSeconds)}
+                </span>
+                <button type="button" className="secondary history-export" onClick={exportHistory}>
+                  CSV exportieren
+                </button>
+              </div>
+            </div>
+
+            <div className="visit-grid">
+              {nodes.map((node) => (
+                <div key={node.id} className={`visit-tile ${node.id === currentNode ? 'active' : ''}`}>
+                  <span>{node.label}</span>
+                  <strong>{visits[node.id]}</strong>
+                </div>
+              ))}
+            </div>
+
+            <p className="history-caption">
+              Letzte Bewegung: {previousNode === null ? 'noch keine' : `${nodes[previousNode].label} \u2192 ${nodes[currentNode].label}`}
+            </p>
+          </article>
         </div>
 
         <div className="sidebar-stack">
@@ -452,23 +476,23 @@ export default function App() {
                 <p className="card-kicker">Regler</p>
                 <h2>Tempo und Gewichte</h2>
               </div>
-              <span className="small-note">Manuelle Schritte nutzen den Slider, der Auto-Modus bleibt schneller</span>
+              <span className="small-note">Alle Schritte nutzen den Transitions-Slider</span>
             </div>
 
             <div className="slider-stack">
               <label className="slider-row">
                 <div className="slider-label-row">
-                  <strong>Manuelle Transition</strong>
-                  <b>{formatSeconds(manualDurationSeconds)}</b>
+                  <strong>Transitions-Dauer</strong>
+                  <b>{formatSeconds(transitionDurationSeconds)}</b>
                 </div>
-                <span>Von 0.0 bis 1.0 Sekunden in 0.1er Schritten.</span>
+                <span>Gilt fuer Auto- und Manuell-Modus. 0.0 s = sofort.</span>
                 <input
                   type="range"
                   min="0"
                   max="1"
                   step="0.1"
-                  value={manualDurationSeconds}
-                  onChange={(event) => setManualDurationSeconds(Number(event.target.value))}
+                  value={transitionDurationSeconds}
+                  onChange={(event) => setTransitionDurationSeconds(Number(event.target.value))}
                 />
               </label>
 
@@ -514,36 +538,6 @@ export default function App() {
                 />
               </label>
             </div>
-          </article>
-
-          <article className="card stats-card">
-            <div className="card-header compact">
-              <div>
-                <p className="card-kicker">Historie</p>
-                <h2>Besuche und Tendenz</h2>
-              </div>
-              <div className="history-actions">
-                <span className="small-note">
-                  Manuell: {formatSeconds(manualDurationSeconds)} · Auto: {formatSeconds(AUTO_TRANSITION_DURATION_MS / 1000)}
-                </span>
-                <button type="button" className="secondary history-export" onClick={exportHistory}>
-                  CSV exportieren
-                </button>
-              </div>
-            </div>
-
-            <div className="visit-grid">
-              {nodes.map((node) => (
-                <div key={node.id} className={`visit-tile ${node.id === currentNode ? 'active' : ''}`}>
-                  <span>{node.label}</span>
-                  <strong>{visits[node.id]}</strong>
-                </div>
-              ))}
-            </div>
-
-            <p className="history-caption">
-              Letzte Bewegung: {previousNode === null ? 'noch keine' : `${nodes[previousNode].label} → ${nodes[currentNode].label}`}
-            </p>
           </article>
         </div>
       </section>
