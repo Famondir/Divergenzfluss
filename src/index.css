@@ -183,6 +183,19 @@ input[type='range'] {
   width: fit-content;
 }
 
+.csv-actions {
+  display: flex;
+  flex-direction: row;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 221, 156, 0.08);
+}
+
+.csv-actions button {
+  flex: 1;
+}
+
 .graph-canvas {
   width: 100%;
   height: auto;

@@ -503,6 +503,16 @@ export default function App() {
               )
             })}
 
+            <image
+              x="225"
+              y="190"
+              width="150"
+              height="150"
+              href="https://custodes-fortunae.de/wp-content/uploads/2026/01/Osol-mit-Banner-Freigestellt.png"
+              preserveAspectRatio="xMidYMid meet"
+              style={{ pointerEvents: 'none', opacity: 0.8 }}
+            />
+
             {animation !== null && animation.durationMs > 0 ? (
               <g key={animation.key} className={`traveler traveler-${animation.direction}`}>
                 <circle r="12" className="traveler-orb" cx={nodes[animation.from].x} cy={nodes[animation.from].y}>
@@ -553,29 +563,6 @@ export default function App() {
                 <span className="small-note">
                   Transition: {formatSeconds(transitionDurationSeconds)}
                 </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  CSV importieren
-                </button>
-                <button type="button" className="secondary history-export" onClick={exportHistory}>
-                  CSV exportieren
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0]
-                    if (file) {
-                      importHistory(file)
-                      e.currentTarget.value = ''
-                    }
-                  }}
-                />
               </div>
             </div>
 
@@ -591,7 +578,31 @@ export default function App() {
             <p className="history-caption">
               Letzte Bewegung: {previousNode === null ? 'noch keine' : `${nodes[previousNode].label} \u2192 ${nodes[currentNode].label}`}
             </p>
-          </article>
+            <div className="csv-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                CSV importieren
+              </button>
+              <button type="button" className="secondary" onClick={exportHistory}>
+                CSV exportieren
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.currentTarget.files?.[0]
+                  if (file) {
+                    importHistory(file)
+                    e.currentTarget.value = ''
+                  }
+                }}
+              />
+            </div>          </article>
         </div>
 
         <div className="sidebar-stack">
