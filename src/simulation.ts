@@ -14,10 +14,20 @@ export type StepRecord = {
   probabilities: Record<NodeId, number>
 }
 
+export type SimulationSettings = {
+  diagonalWeight: number
+  previousPenalty: number
+}
+
 const CENTER_X = 300
 const CENTER_Y = 255
 const RADIUS = 190
 const NODE_COUNT = 5
+
+export const defaultSimulationSettings: SimulationSettings = {
+  diagonalWeight: 0.34,
+  previousPenalty: 0.14,
+}
 
 export const nodes: NodeDefinition[] = Array.from({ length: NODE_COUNT }, (_, index) => {
   const angle = -Math.PI / 2 + (index * Math.PI * 2) / NODE_COUNT
@@ -42,7 +52,11 @@ export function pentagonDistance(from: NodeId, to: NodeId) {
   return Math.min(rawDistance, NODE_COUNT - rawDistance)
 }
 
-export function computeWeights(current: NodeId, previous: NodeId | null) {
+export function computeWeights(
+  current: NodeId,
+  previous: NodeId | null,
+  settings: SimulationSettings = defaultSimulationSettings,
+) {
   const weights = {} as Record<NodeId, number>
 
   for (const candidate of nodes) {
@@ -52,10 +66,10 @@ export function computeWeights(current: NodeId, previous: NodeId | null) {
     }
 
     const distance = pentagonDistance(current, candidate.id)
-    let weight = distance === 1 ? 1 : distance === 2 ? 0.34 : 0.12
+    let weight = distance === 1 ? 1 : settings.diagonalWeight
 
     if (previous !== null && candidate.id === previous) {
-      weight *= 0.14
+      weight *= settings.previousPenalty
     }
 
     weights[candidate.id] = Number(weight.toFixed(4))
@@ -90,8 +104,12 @@ export function chooseNextNode(probabilities: Record<NodeId, number>) {
   return nodes[nodes.length - 1].id
 }
 
-export function createStep(current: NodeId, previous: NodeId | null): StepRecord {
-  const weights = computeWeights(current, previous)
+export function createStep(
+  current: NodeId,
+  previous: NodeId | null,
+  settings: SimulationSettings = defaultSimulationSettings,
+): StepRecord {
+  const weights = computeWeights(current, previous, settings)
   const probabilities = normalizeWeights(weights)
   const nextNode = chooseNextNode(probabilities)
 

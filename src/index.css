@@ -53,6 +53,11 @@ button.secondary {
   border: 1px solid rgba(255, 228, 181, 0.18);
 }
 
+input[type='range'] {
+  width: 100%;
+  accent-color: #ffb347;
+}
+
 #root {
   min-height: 100vh;
 }
@@ -138,6 +143,7 @@ button.secondary {
 
 .graph-card,
 .metrics-card,
+.settings-card,
 .stats-card {
   padding: 1.2rem;
 }
@@ -162,6 +168,17 @@ button.secondary {
   border: 1px solid rgba(255, 221, 156, 0.12);
   color: rgba(255, 247, 232, 0.85);
   font-size: 0.88rem;
+}
+
+.history-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.history-export {
+  width: fit-content;
 }
 
 .graph-canvas {
@@ -194,7 +211,7 @@ button.secondary {
 
 .traveler-forward .traveler-halo,
 .traveler-backward .traveler-halo {
-  animation: pulse-halo 1s ease-in-out;
+  animation: pulse-halo var(--travel-duration, 1s) ease-in-out;
 }
 
 .node-ring {
@@ -223,12 +240,14 @@ button.secondary {
   fill: #2a1100;
 }
 
-.weight-list {
+.weight-list,
+.slider-stack {
   display: grid;
   gap: 0.8rem;
 }
 
-.weight-row {
+.weight-row,
+.slider-row {
   display: grid;
   gap: 0.55rem;
   padding: 0.85rem 0.95rem;
@@ -236,12 +255,21 @@ button.secondary {
   background: rgba(255, 247, 232, 0.055);
 }
 
-.weight-row strong {
+.weight-row strong,
+.slider-row strong {
   display: block;
   margin-bottom: 0.15rem;
 }
 
+.slider-label-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+
 .weight-row span,
+.slider-row span,
 .history-caption {
   color: rgba(255, 247, 232, 0.72);
   font-size: 0.94rem;
@@ -332,13 +360,20 @@ button.secondary {
 
   .graph-card,
   .metrics-card,
+  .settings-card,
   .stats-card {
     padding: 1rem;
   }
 
   .card-header,
-  .card-header.compact {
+  .card-header.compact,
+  .slider-label-row {
     flex-direction: column;
+    align-items: start;
+  }
+
+  .history-actions {
+    align-items: start;
   }
 
   .visit-grid {
