@@ -59,6 +59,32 @@ function edgeKey(from: NodeId, to: NodeId) {
   return [from, to].sort((left, right) => left - right).join('-')
 }
 
+function escapeCsvValue(value: string | number) {
+  const serialized = String(value)
+  return `"${serialized.replaceAll('"', '""')}"`
+}
+
+function buildHistoryCsv(history: Transition[]) {
+  const rows = [
+    ['step', 'activeNodeLabel', 'activeNodeId', 'previousNodeLabel', 'previousNodeId'],
+    [0, nodes[INITIAL_NODE].label, INITIAL_NODE, '', ''],
+  ]
+
+  history.forEach((transition, index) => {
+    rows.push([
+      index + 1,
+      nodes[transition.to].label,
+      transition.to,
+      nodes[transition.from].label,
+      transition.from,
+    ])
+  })
+
+  return rows
+    .map((row) => row.map((value) => escapeCsvValue(value)).join(','))
+    .join('\r\n')
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<TraversalSnapshot>(initialSnapshot)
   const [pastSnapshots, setPastSnapshots] = useState<TraversalSnapshot[]>([])
@@ -148,6 +174,21 @@ export default function App() {
     setIsRunning(true)
   })
 
+  const exportHistory = useEffectEvent(() => {
+    const csv = buildHistoryCsv(snapshot.history)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const downloadUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    const timestamp = new Date().toISOString().replaceAll(':', '-').replaceAll('.', '-')
+
+    link.href = downloadUrl
+    link.download = `divergenzfluss-history-${timestamp}.csv`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(downloadUrl)
+  })
+
   useEffect(() => {
     if (!isRunning || animation !== null) {
       return undefined
@@ -204,6 +245,9 @@ export default function App() {
           </button>
           <button type="button" onClick={goForward} disabled={animation !== null}>
             Schritt weiter
+          </button>
+          <button type="button" className="secondary" onClick={exportHistory}>
+            CSV exportieren
           </button>
           <button type="button" onClick={() => setIsRunning((running) => !running)}>
             {isRunning ? 'Pause' : 'Fortsetzen'}
