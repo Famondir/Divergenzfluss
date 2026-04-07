@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import './index.css'
 import {
   allEdges,
@@ -16,7 +16,23 @@ type Transition = {
 
 type VisitCounter = Record<NodeId, number>
 
-const STEP_INTERVAL_MS = 920
+type TraversalSnapshot = {
+  currentNode: NodeId
+  previousNode: NodeId | null
+  history: Transition[]
+  visits: VisitCounter
+  step: StepRecord
+}
+
+type AnimationState = {
+  from: NodeId
+  to: NodeId
+  direction: 'forward' | 'backward'
+  key: number
+}
+
+const STEP_INTERVAL_MS = 1350
+const TRANSITION_DURATION_MS = 1000
 const MAX_HISTORY = 18
 const INITIAL_NODE: NodeId = 0
 
@@ -27,6 +43,14 @@ const initialVisits = nodes.reduce((accumulator, node) => {
 
 const initialStep = createStep(INITIAL_NODE, null)
 
+const initialSnapshot: TraversalSnapshot = {
+  currentNode: INITIAL_NODE,
+  previousNode: null,
+  history: [],
+  visits: initialVisits,
+  step: initialStep,
+}
+
 function formatPercent(value: number) {
   return `${Math.round(value * 100)}%`
 }
@@ -36,42 +60,117 @@ function edgeKey(from: NodeId, to: NodeId) {
 }
 
 export default function App() {
-  const [currentNode, setCurrentNode] = useState<NodeId>(INITIAL_NODE)
-  const [previousNode, setPreviousNode] = useState<NodeId | null>(null)
-  const [history, setHistory] = useState<Transition[]>([])
-  const [visits, setVisits] = useState<VisitCounter>(initialVisits)
-  const [step, setStep] = useState<StepRecord>(initialStep)
+  const [snapshot, setSnapshot] = useState<TraversalSnapshot>(initialSnapshot)
+  const [pastSnapshots, setPastSnapshots] = useState<TraversalSnapshot[]>([])
+  const [futureSnapshots, setFutureSnapshots] = useState<TraversalSnapshot[]>([])
   const [isRunning, setIsRunning] = useState(true)
+  const [animation, setAnimation] = useState<AnimationState | null>(null)
+  const animationTimerRef = useRef<number | null>(null)
 
-  const tick = useEffectEvent(() => {
-    setStep((activeStep) => {
-      setCurrentNode(activeStep.to)
-      setPreviousNode(activeStep.from)
-      setHistory((currentHistory) => {
-        const nextHistory = [...currentHistory, { from: activeStep.from, to: activeStep.to }]
-        return nextHistory.slice(-MAX_HISTORY)
-      })
-      setVisits((currentVisits) => ({
-        ...currentVisits,
-        [activeStep.to]: currentVisits[activeStep.to] + 1,
-      }))
-      return createStep(activeStep.to, activeStep.from)
-    })
+  const playTransition = useEffectEvent((targetSnapshot: TraversalSnapshot, direction: 'forward' | 'backward') => {
+    if (animationTimerRef.current !== null) {
+      window.clearTimeout(animationTimerRef.current)
+    }
+
+    const from = direction === 'forward' ? snapshot.currentNode : snapshot.currentNode
+    const to = direction === 'forward' ? targetSnapshot.currentNode : targetSnapshot.currentNode
+
+    setAnimation((currentAnimation) => ({
+      from,
+      to,
+      direction,
+      key: (currentAnimation?.key ?? 0) + 1,
+    }))
+
+    animationTimerRef.current = window.setTimeout(() => {
+      setSnapshot(targetSnapshot)
+      setAnimation(null)
+      animationTimerRef.current = null
+    }, TRANSITION_DURATION_MS)
+  })
+
+  const goForward = useEffectEvent(() => {
+    if (animation !== null) {
+      return
+    }
+
+    if (futureSnapshots.length > 0) {
+      const [nextSnapshot, ...remainingFuture] = futureSnapshots
+      setPastSnapshots((currentPast) => [...currentPast, snapshot])
+      setFutureSnapshots(remainingFuture)
+      playTransition(nextSnapshot, 'forward')
+      return
+    }
+
+    const activeStep = snapshot.step
+    const nextHistory = [...snapshot.history, { from: activeStep.from, to: activeStep.to }].slice(-MAX_HISTORY)
+    const nextVisits = {
+      ...snapshot.visits,
+      [activeStep.to]: snapshot.visits[activeStep.to] + 1,
+    }
+
+    const nextSnapshot: TraversalSnapshot = {
+      currentNode: activeStep.to,
+      previousNode: activeStep.from,
+      history: nextHistory,
+      visits: nextVisits,
+      step: createStep(activeStep.to, activeStep.from),
+    }
+
+    setPastSnapshots((currentPast) => [...currentPast, snapshot])
+    setFutureSnapshots([])
+    playTransition(nextSnapshot, 'forward')
+  })
+
+  const goBackward = useEffectEvent(() => {
+    if (animation !== null || pastSnapshots.length === 0) {
+      return
+    }
+
+    const nextPast = pastSnapshots.slice(0, -1)
+    const previousSnapshot = pastSnapshots[pastSnapshots.length - 1]
+
+    setPastSnapshots(nextPast)
+    setFutureSnapshots((currentFuture) => [snapshot, ...currentFuture])
+    playTransition(previousSnapshot, 'backward')
+  })
+
+  const resetTraversal = useEffectEvent(() => {
+    if (animationTimerRef.current !== null) {
+      window.clearTimeout(animationTimerRef.current)
+      animationTimerRef.current = null
+    }
+
+    setAnimation(null)
+    setSnapshot(initialSnapshot)
+    setPastSnapshots([])
+    setFutureSnapshots([])
+    setIsRunning(true)
   })
 
   useEffect(() => {
-    if (!isRunning) {
+    if (!isRunning || animation !== null) {
       return undefined
     }
 
     const timer = window.setInterval(() => {
-      tick()
+      goForward()
     }, STEP_INTERVAL_MS)
 
     return () => {
       window.clearInterval(timer)
     }
-  }, [isRunning, tick])
+  }, [animation, goForward, isRunning])
+
+  useEffect(() => {
+    return () => {
+      if (animationTimerRef.current !== null) {
+        window.clearTimeout(animationTimerRef.current)
+      }
+    }
+  }, [])
+
+  const { currentNode, previousNode, history, visits, step } = snapshot
 
   const probabilityRows = nodes
     .filter((node) => node.id !== currentNode)
@@ -100,20 +199,19 @@ export default function App() {
           </p>
         </div>
         <div className="control-row">
+          <button type="button" className="secondary" onClick={goBackward} disabled={pastSnapshots.length === 0 || animation !== null}>
+            Zurueck
+          </button>
+          <button type="button" onClick={goForward} disabled={animation !== null}>
+            Schritt weiter
+          </button>
           <button type="button" onClick={() => setIsRunning((running) => !running)}>
             {isRunning ? 'Pause' : 'Fortsetzen'}
           </button>
           <button
             type="button"
             className="secondary"
-            onClick={() => {
-              setCurrentNode(INITIAL_NODE)
-              setPreviousNode(null)
-              setHistory([])
-              setVisits(initialVisits)
-              setStep(createStep(INITIAL_NODE, null))
-              setIsRunning(true)
-            }}
+            onClick={resetTraversal}
           >
             Neustart
           </button>
@@ -128,8 +226,9 @@ export default function App() {
               <h2>Gewichtete Kanten</h2>
             </div>
             <div className="status-pill">
-              {nodes[currentNode].label}
-              {previousNode !== null ? ` nach ${nodes[previousNode].label}` : ' Start'}
+              {animation === null
+                ? `${nodes[currentNode].label}${previousNode !== null ? ` nach ${nodes[previousNode].label}` : ' Start'}`
+                : `${nodes[animation.from].label} -> ${nodes[animation.to].label}`}
             </div>
           </div>
 
@@ -187,9 +286,24 @@ export default function App() {
               )
             })}
 
+            {animation !== null ? (
+              <g key={animation.key} className={`traveler traveler-${animation.direction}`}>
+                <circle r="12" className="traveler-orb" cx={nodes[animation.from].x} cy={nodes[animation.from].y}>
+                  <animate attributeName="cx" from={String(nodes[animation.from].x)} to={String(nodes[animation.to].x)} dur="1s" fill="freeze" />
+                  <animate attributeName="cy" from={String(nodes[animation.from].y)} to={String(nodes[animation.to].y)} dur="1s" fill="freeze" />
+                </circle>
+                <circle r="26" className="traveler-halo" cx={nodes[animation.from].x} cy={nodes[animation.from].y}>
+                  <animate attributeName="cx" from={String(nodes[animation.from].x)} to={String(nodes[animation.to].x)} dur="1s" fill="freeze" />
+                  <animate attributeName="cy" from={String(nodes[animation.from].y)} to={String(nodes[animation.to].y)} dur="1s" fill="freeze" />
+                </circle>
+              </g>
+            ) : null}
+
             {nodes.map((node) => {
-              const isCurrent = node.id === currentNode
-              const isPrevious = node.id === previousNode
+              const displayedCurrentNode = animation?.to ?? currentNode
+              const displayedPreviousNode = animation === null ? previousNode : animation.from
+              const isCurrent = node.id === displayedCurrentNode
+              const isPrevious = node.id === displayedPreviousNode
               const isDominant = node.id === dominantTarget
 
               return (
@@ -243,6 +357,7 @@ export default function App() {
                 <p className="card-kicker">Historie</p>
                 <h2>Besuche und Tendenz</h2>
               </div>
+              <span className="small-note">Transition: 1 Sekunde entlang der aktiven Kante</span>
             </div>
 
             <div className="visit-grid">
