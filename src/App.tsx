@@ -115,6 +115,50 @@ function buildHistoryCsv(history: Transition[]) {
     .join('\r\n')
 }
 
+function parseHistoryFromCsv(csvText: string): { history: Transition[]; success: boolean; error?: string } {
+  try {
+    const lines = csvText.trim().split('\n')
+    if (lines.length < 2) {
+      return { history: [], success: false, error: 'CSV hat weniger als 2 Zeilen' }
+    }
+
+    const headerLine = lines[0]
+    if (!headerLine.includes('activeNodeId')) {
+      return { history: [], success: false, error: 'CSV Header passt nicht' }
+    }
+
+    const history: Transition[] = []
+    let lastNodeId: NodeId | null = null
+
+    for (let i = 1; i < lines.length; i++) {
+      const line = lines[i].trim()
+      if (!line) continue
+
+      const parts = line.split(',').map((p) => p.replace(/^"(.*)"$/, '$1'))
+      if (parts.length < 3) continue
+
+      const activeNodeId = parseInt(parts[2], 10)
+
+      if (isNaN(activeNodeId) || activeNodeId < 0 || activeNodeId > 4) {
+        return { history: [], success: false, error: `Ungültige Node-Id in Zeile ${i + 1}` }
+      }
+
+      if (lastNodeId !== null && lastNodeId !== activeNodeId) {
+        history.push({
+          from: lastNodeId,
+          to: activeNodeId as NodeId,
+        })
+      }
+
+      lastNodeId = activeNodeId as NodeId
+    }
+
+    return { history, success: history.length > 0 }
+  } catch (error) {
+    return { history: [], success: false, error: String(error) }
+  }
+}
+
 export default function App() {
   const [settings, setSettings] = useState<SimulationSettings>(defaultSimulationSettings)
   const [transitionDurationSeconds, setTransitionDurationSeconds] = useState(0.5)
@@ -127,6 +171,7 @@ export default function App() {
   const [isRunning, setIsRunning] = useState(true)
   const [animation, setAnimation] = useState<AnimationState | null>(null)
   const animationTimerRef = useRef<number | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const canContinue = activeNodes.size >= 2
 
   const playTransition = useEffectEvent(
@@ -262,11 +307,57 @@ export default function App() {
     } else {
       nextActive.add(nodeId)
     }
+    setAnimation(null)
     setActiveNodes(nextActive)
     setSnapshot((s) => ({ ...s, step: createStep(s.currentNode, s.previousNode, settings, nextActive) }))
     setFutureSnapshots([])
     if (nextActive.size < 2) {
       setIsRunning(false)
+    }
+  })
+
+  const importHistory = useEffectEvent(async (file: File) => {
+    try {
+      const csvText = await file.text()
+      const parsed = parseHistoryFromCsv(csvText)
+
+      if (!parsed.success) {
+        alert(`Import fehlgeschlagen: ${parsed.error || 'Unbekannter Fehler'}`)
+        return
+      }
+
+      if (parsed.history.length === 0) {
+        alert('CSV enthält keine Transitions')
+        return
+      }
+
+      const visits: VisitCounter = createInitialVisits()
+      let currentNode = INITIAL_NODE
+
+      for (const transition of parsed.history) {
+        visits[transition.to] += 1
+        currentNode = transition.to
+      }
+
+      const lastTransition = parsed.history[parsed.history.length - 1]
+      const previousNode = lastTransition.from
+
+      const newSnapshot = createSnapshot(
+        currentNode,
+        previousNode,
+        parsed.history.slice(-MAX_HISTORY),
+        visits,
+        settings,
+        activeNodes,
+      )
+
+      setAnimation(null)
+      setSnapshot(newSnapshot)
+      setPastSnapshots([])
+      setFutureSnapshots([])
+      setIsRunning(false)
+    } catch (error) {
+      alert(`Import Fehler: ${error}`)
     }
   })
 
@@ -462,9 +553,29 @@ export default function App() {
                 <span className="small-note">
                   Transition: {formatSeconds(transitionDurationSeconds)}
                 </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  CSV importieren
+                </button>
                 <button type="button" className="secondary history-export" onClick={exportHistory}>
                   CSV exportieren
                 </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0]
+                    if (file) {
+                      importHistory(file)
+                      e.currentTarget.value = ''
+                    }
+                  }}
+                />
               </div>
             </div>
 
