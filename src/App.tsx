@@ -36,6 +36,7 @@ type AnimationState = {
 
 const MAX_HISTORY = 18
 const INITIAL_NODE: NodeId = 0
+const ALL_NODES = new Set([0, 1, 2, 3, 4] as NodeId[])
 
 function createInitialVisits() {
   return nodes.reduce((accumulator, node) => {
@@ -50,23 +51,29 @@ function createSnapshot(
   history: Transition[],
   visits: VisitCounter,
   settings: SimulationSettings,
+  activeNodes: ReadonlySet<NodeId>,
 ): TraversalSnapshot {
   return {
     currentNode,
     previousNode,
     history,
     visits,
-    step: createStep(currentNode, previousNode, settings),
+    step: createStep(currentNode, previousNode, settings, activeNodes),
   }
 }
 
-function rebuildSnapshot(snapshot: TraversalSnapshot, settings: SimulationSettings) {
+function rebuildSnapshot(
+  snapshot: TraversalSnapshot,
+  settings: SimulationSettings,
+  activeNodes: ReadonlySet<NodeId>,
+) {
   return createSnapshot(
     snapshot.currentNode,
     snapshot.previousNode,
     snapshot.history,
     snapshot.visits,
     settings,
+    activeNodes,
   )
 }
 
@@ -111,14 +118,16 @@ function buildHistoryCsv(history: Transition[]) {
 export default function App() {
   const [settings, setSettings] = useState<SimulationSettings>(defaultSimulationSettings)
   const [transitionDurationSeconds, setTransitionDurationSeconds] = useState(0.5)
+  const [activeNodes, setActiveNodes] = useState<ReadonlySet<NodeId>>(() => new Set(ALL_NODES))
   const [snapshot, setSnapshot] = useState<TraversalSnapshot>(() =>
-    createSnapshot(INITIAL_NODE, null, [], createInitialVisits(), defaultSimulationSettings),
+    createSnapshot(INITIAL_NODE, null, [], createInitialVisits(), defaultSimulationSettings, new Set(ALL_NODES)),
   )
   const [pastSnapshots, setPastSnapshots] = useState<TraversalSnapshot[]>([])
   const [futureSnapshots, setFutureSnapshots] = useState<TraversalSnapshot[]>([])
   const [isRunning, setIsRunning] = useState(true)
   const [animation, setAnimation] = useState<AnimationState | null>(null)
   const animationTimerRef = useRef<number | null>(null)
+  const canContinue = activeNodes.size >= 2
 
   const playTransition = useEffectEvent(
     (targetSnapshot: TraversalSnapshot, direction: 'forward' | 'backward', durationMs: number) => {
@@ -148,6 +157,11 @@ export default function App() {
       return
     }
 
+    if (!canContinue) {
+      setIsRunning(false)
+      return
+    }
+
     const durationMs = Math.round(transitionDurationSeconds * 1000)
 
     if (futureSnapshots.length > 0) {
@@ -165,7 +179,7 @@ export default function App() {
       [activeStep.to]: snapshot.visits[activeStep.to] + 1,
     }
 
-    const nextSnapshot = createSnapshot(activeStep.to, activeStep.from, nextHistory, nextVisits, settings)
+    const nextSnapshot = createSnapshot(activeStep.to, activeStep.from, nextHistory, nextVisits, settings, activeNodes)
 
     setPastSnapshots((currentPast) => [...currentPast, snapshot])
     setFutureSnapshots([])
@@ -201,8 +215,10 @@ export default function App() {
       animationTimerRef.current = null
     }
 
+    const allActive = new Set(ALL_NODES)
     setAnimation(null)
-    setSnapshot(createSnapshot(INITIAL_NODE, null, [], createInitialVisits(), settings))
+    setActiveNodes(allActive)
+    setSnapshot(createSnapshot(INITIAL_NODE, null, [], createInitialVisits(), settings, allActive))
     setPastSnapshots([])
     setFutureSnapshots([])
     setIsRunning(true)
@@ -231,9 +247,27 @@ export default function App() {
 
     setAnimation(null)
     setSettings(nextSettings)
-    setSnapshot((currentSnapshot) => rebuildSnapshot(currentSnapshot, nextSettings))
-    setPastSnapshots((currentPast) => currentPast.map((pastSnapshot) => rebuildSnapshot(pastSnapshot, nextSettings)))
+    setSnapshot((currentSnapshot) => rebuildSnapshot(currentSnapshot, nextSettings, activeNodes))
+    setPastSnapshots((currentPast) => currentPast.map((pastSnapshot) => rebuildSnapshot(pastSnapshot, nextSettings, activeNodes)))
     setFutureSnapshots([])
+  })
+
+  const toggleNode = useEffectEvent((nodeId: NodeId) => {
+    if (nodeId === snapshot.currentNode) {
+      return
+    }
+    const nextActive = new Set<NodeId>(activeNodes as Set<NodeId>)
+    if (nextActive.has(nodeId)) {
+      nextActive.delete(nodeId)
+    } else {
+      nextActive.add(nodeId)
+    }
+    setActiveNodes(nextActive)
+    setSnapshot((s) => ({ ...s, step: createStep(s.currentNode, s.previousNode, settings, nextActive) }))
+    setFutureSnapshots([])
+    if (nextActive.size < 2) {
+      setIsRunning(false)
+    }
   })
 
   useEffect(() => {
@@ -271,7 +305,7 @@ export default function App() {
     recentEdgeStrength.set(edgeKey(transition.from, transition.to), (index + 1) / history.length)
   })
 
-  const dominantTarget = probabilityRows[0]?.id ?? currentNode
+  const dominantTarget = probabilityRows.find((n) => activeNodes.has(n.id))?.id ?? currentNode
 
   return (
     <main className="app-shell">
@@ -283,7 +317,7 @@ export default function App() {
             Fuenf sichtbare Knoten bilden ein regulaeres Fuenfeck. Von jedem Knoten sind direkte
             Nachbarn bevorzugt, waehrend Rueckspruenge zum zuletzt besuchten Knoten nochmals
             abgewertet werden. Dadurch entsteht meist ein Umlauf mit gelegentlichen Abkuerzungen
-            und Umkehrungen.
+            und Umkehrungen. Knoten anklicken zum De-/Aktivieren.
           </p>
         </div>
         <div className="control-row">
@@ -295,7 +329,7 @@ export default function App() {
           >
             Zurueck
           </button>
-          <button type="button" onClick={pauseAndGoForward} disabled={animation !== null}>
+          <button type="button" onClick={pauseAndGoForward} disabled={animation !== null || !canContinue}>
             Schritt weiter
           </button>
           <button type="button" onClick={() => setIsRunning((running) => !running)}>
@@ -316,7 +350,9 @@ export default function App() {
               <h2>Gewichtete Kanten</h2>
             </div>
             <div className="status-pill">
-              {animation === null
+              {!canContinue
+                ? 'Zu wenige aktive Knoten'
+                : animation === null
                 ? `${nodes[currentNode].label}${previousNode !== null ? ` nach ${nodes[previousNode].label}` : ' Start'}`
                 : `${nodes[animation.from].label} -> ${nodes[animation.to].label}`}
             </div>
@@ -392,16 +428,22 @@ export default function App() {
             {nodes.map((node) => {
               const isCurrent = node.id === currentNode
               const isPrevious = node.id === previousNode
-              const isDominant = node.id === dominantTarget
+              const isInactive = !activeNodes.has(node.id)
+              const isDominant = node.id === dominantTarget && !isInactive
 
               return (
-                <g key={node.id} transform={`translate(${node.x} ${node.y})`}>
+                <g
+                  key={node.id}
+                  transform={`translate(${node.x} ${node.y})`}
+                  onClick={() => toggleNode(node.id)}
+                  className={`node-group${isCurrent ? ' is-current-node' : ''}`}
+                >
                   <circle
                     r={isCurrent ? 32 : 24}
-                    className={`node-ring ${isPrevious ? 'is-previous' : ''} ${isDominant ? 'is-dominant' : ''}`}
+                    className={`node-ring ${isPrevious ? 'is-previous' : ''} ${isDominant ? 'is-dominant' : ''} ${isInactive ? 'is-inactive' : ''}`}
                   />
-                  <circle r={isCurrent ? 22 : 16} className="node-core" />
-                  <text y="6" textAnchor="middle" className="node-label">
+                  <circle r={isCurrent ? 22 : 16} className={`node-core${isInactive ? ' is-inactive' : ''}`} />
+                  <text y="6" textAnchor="middle" className={`node-label${isInactive ? ' is-inactive' : ''}`}>
                     {node.label}
                   </text>
                 </g>
@@ -428,7 +470,7 @@ export default function App() {
 
             <div className="visit-grid">
               {nodes.map((node) => (
-                <div key={node.id} className={`visit-tile ${node.id === currentNode ? 'active' : ''}`}>
+                <div key={node.id} className={`visit-tile ${node.id === currentNode ? 'active' : ''} ${!activeNodes.has(node.id) ? 'is-inactive' : ''}`}>
                   <span>{node.label}</span>
                   <strong>{visits[node.id]}</strong>
                 </div>
@@ -448,17 +490,17 @@ export default function App() {
                 <p className="card-kicker">Naechster Schritt</p>
                 <h2>Uebergangsgewichte</h2>
               </div>
-              <span className="small-note">Nachbarn bleiben bevorzugt, diagonal ist justierbar</span>
             </div>
 
             <div className="weight-list">
               {probabilityRows.map((node) => (
-                <div key={node.id} className="weight-row">
+                <div key={node.id} className={`weight-row${!activeNodes.has(node.id) ? ' is-inactive' : ''}`}>
                   <div>
                     <strong>{nodes[currentNode].label} → {node.label}</strong>
                     <span>
                       Distanz {pentagonDistance(currentNode, node.id)}
                       {node.id === previousNode ? ' · Ruecksprung reduziert' : ''}
+                      {!activeNodes.has(node.id) ? ' · Deaktiviert' : ''}
                     </span>
                   </div>
                   <div className="weight-bar-wrap">

@@ -56,11 +56,12 @@ export function computeWeights(
   current: NodeId,
   previous: NodeId | null,
   settings: SimulationSettings = defaultSimulationSettings,
+  activeNodes: ReadonlySet<NodeId> = new Set([0, 1, 2, 3, 4] as NodeId[]),
 ) {
   const weights = {} as Record<NodeId, number>
 
   for (const candidate of nodes) {
-    if (candidate.id === current) {
+    if (candidate.id === current || !activeNodes.has(candidate.id)) {
       weights[candidate.id] = 0
       continue
     }
@@ -108,8 +109,9 @@ export function createStep(
   current: NodeId,
   previous: NodeId | null,
   settings: SimulationSettings = defaultSimulationSettings,
+  activeNodes: ReadonlySet<NodeId> = new Set([0, 1, 2, 3, 4] as NodeId[]),
 ): StepRecord {
-  const weights = computeWeights(current, previous, settings)
+  const weights = computeWeights(current, previous, settings, activeNodes)
   const probabilities = normalizeWeights(weights)
   const nextNode = chooseNextNode(probabilities)
 

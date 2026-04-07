@@ -69,10 +69,8 @@ input[type='range'] {
 }
 
 .hero-panel {
-  display: flex;
-  justify-content: space-between;
-  gap: 1.5rem;
-  align-items: end;
+  display: grid;
+  gap: 1rem 1.5rem;
   margin-bottom: 1.5rem;
 }
 
@@ -92,9 +90,8 @@ input[type='range'] {
 }
 
 .hero-panel h1 {
-  font-size: clamp(2.2rem, 4vw, 4.6rem);
+  font-size: clamp(2rem, 5vw, 4.6rem);
   line-height: 0.95;
-  max-width: 12ch;
 }
 
 .lede {
@@ -226,6 +223,28 @@ input[type='range'] {
   transition: all 180ms ease;
 }
 
+.node-group {
+  cursor: pointer;
+}
+
+.node-group.is-current-node {
+  cursor: default;
+}
+
+.node-ring.is-inactive {
+  fill: rgba(60, 40, 30, 0.4);
+  stroke: rgba(140, 100, 80, 0.22);
+}
+
+.node-core.is-inactive {
+  fill: rgba(80, 55, 45, 0.7);
+  filter: none;
+}
+
+.node-label.is-inactive {
+  fill: rgba(180, 140, 110, 0.45);
+}
+
 .node-ring.is-previous {
   stroke: rgba(255, 160, 122, 0.82);
 }
@@ -326,6 +345,14 @@ input[type='range'] {
 .visit-tile.active {
   background: linear-gradient(180deg, rgba(255, 213, 128, 0.2), rgba(255, 140, 66, 0.14));
   outline: 1px solid rgba(255, 217, 133, 0.22);
+}
+
+.visit-tile.is-inactive {
+  opacity: 0.38;
+}
+
+.weight-row.is-inactive {
+  opacity: 0.45;
 }
 
 @keyframes pulse-halo {
