@@ -21,3 +21,44 @@ npm run dev
 ```bash
 npm run build
 ```
+
+## Container (Docker)
+
+Image bauen:
+
+```bash
+docker build -t divergenzfluss:latest .
+```
+
+Container starten:
+
+```bash
+docker run --rm -p 8080:80 divergenzfluss:latest
+```
+
+Danach ist die App erreichbar unter:
+
+```text
+http://localhost:8080
+```
+
+Alternativ mit Docker Compose:
+
+```bash
+docker compose up -d --build
+```
+
+## Online Hosting (Render)
+
+Im Repository ist eine `render.yaml` enthalten. Damit kannst du die App als Docker-Service online deployen.
+
+1. Repository zu GitHub pushen.
+2. In Render: `New +` -> `Blueprint` waehlen.
+3. GitHub-Repo verbinden und deployen.
+4. Render baut das Docker-Image automatisch und stellt die App online bereit.
+
+Healthcheck Endpoint:
+
+```text
+/healthz
+```

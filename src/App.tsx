@@ -505,7 +505,7 @@ export default function App() {
 
             <image
               x="225"
-              y="190"
+              y="187"
               width="150"
               height="150"
               href="https://custodes-fortunae.de/wp-content/uploads/2026/01/Osol-mit-Banner-Freigestellt.png"

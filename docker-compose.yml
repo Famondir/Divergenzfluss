@@ -1,0 +1,7 @@
+services:
+  divergenzfluss:
+    build: .
+    container_name: divergenzfluss
+    ports:
+      - "8080:80"
+    restart: unless-stopped
